@@ -158,7 +158,7 @@ export function groupSets(workouts, exOf, det) {
 }
 
 // ---------- pulpit: postępy i propozycje ----------
-export const MAJOR = ['Klatka', 'Plecy', 'Barki', 'Nogi', 'Biceps', 'Triceps'];
+export const MAJOR = ['Klatka', 'Plecy', 'Barki', 'Przód uda', 'Tył uda', 'Biceps', 'Triceps'];
 // Plan na tydzień: serie (główna 1, pomocnicza 0,5) i ile razy partia jest główną; dni planu rozłożone na cel treningów w tygodniu
 export function planWeek(plan, goal, exOf) {
   const g = {}, fq = {}, k = plan && plan.days.length ? goal / plan.days.length : 0;

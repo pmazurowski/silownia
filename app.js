@@ -3,6 +3,7 @@ import * as L from './logic.js';
 
 // ---------- dane startowe: biblioteka, plan Push/Pull (8.12.2026), trening z 8.12 ----------
 // id, nazwa, partia, pomocnicze, sprzęt, [krok kg, jednostronne, mnożnik objętości]
+// 14.12: „Nogi” podzielone na przód i tył uda; martwy ciąg = prostowanie bioder: tył uda × 1, pośladki i plecy (prostowniki trzymają) × 0,5
 const LIB = [
   ['lawka-plaska', 'Wyciskanie na ławce płaskiej', 'Klatka', ['Triceps', 'Barki'], 'sztanga'], ['lawka-skosna', 'Wyciskanie sztangi na ławce skośnej', 'Klatka', ['Barki', 'Triceps'], 'sztanga'],
   ['skos-hantle', 'Wyciskanie sztangielek na ławce skośnej', 'Klatka', ['Barki', 'Triceps'], 'hantle'], ['plaska-hantle', 'Wyciskanie sztangielek na ławce płaskiej', 'Klatka', ['Triceps', 'Barki'], 'hantle'],
@@ -14,7 +15,7 @@ const LIB = [
   ['odwrotne-rozpietki', 'Odwrotne rozpiętki na maszynie', 'Barki', ['Plecy'], 'maszyna'],
   ['triceps-wyciag', 'Prostowanie ramion na wyciągu górnym', 'Triceps', [], 'wyciąg'], ['triceps-nad-glowa', 'Prostowanie ramion nad głową na wyciągu', 'Triceps', [], 'wyciąg'],
   ['francuskie', 'Wyciskanie francuskie', 'Triceps', [], 'sztanga'], ['waskie', 'Wyciskanie wąskim chwytem', 'Triceps', ['Klatka'], 'sztanga'],
-  ['martwy', 'Martwy ciąg', 'Plecy', ['Nogi', 'Pośladki'], 'sztanga'], ['sciaganie', 'Ściąganie drążka wyciągu do klatki', 'Plecy', ['Biceps'], 'wyciąg'],
+  ['martwy', 'Martwy ciąg', 'Tył uda', ['Pośladki', 'Plecy'], 'sztanga'], ['sciaganie', 'Ściąganie drążka wyciągu do klatki', 'Plecy', ['Biceps'], 'wyciąg'],
   ['podciaganie', 'Podciąganie na drążku', 'Plecy', ['Biceps'], 'masa ciała'], ['wioslo-sztanga', 'Wiosłowanie sztangą', 'Plecy', ['Biceps'], 'sztanga'],
   ['wioslo-jednoracz', 'Wiosłowanie sztangielką jednorącz', 'Plecy', ['Biceps'], 'hantle', 2.5, 1], ['wioslo-wyciag', 'Przyciąganie linki wyciągu dolnego siedząc', 'Plecy', ['Biceps'], 'wyciąg'],
   ['wioslo-maszyna', 'Wiosłowanie na maszynie', 'Plecy', ['Biceps'], 'maszyna'], ['pullover', 'Narciarz na wyciągu (pullover)', 'Plecy', [], 'wyciąg'],
@@ -22,16 +23,16 @@ const LIB = [
   ['biceps-hantle', 'Uginanie ramion ze sztangielkami', 'Biceps', [], 'hantle', 1], ['biceps-sztanga', 'Uginanie ramion ze sztangą', 'Biceps', [], 'sztanga'],
   ['mlotki', 'Uginanie młotkowe', 'Biceps', ['Przedramiona'], 'hantle', 1], ['modlitewnik', 'Uginanie na modlitewniku', 'Biceps', [], 'maszyna'],
   ['biceps-wyciag', 'Uginanie ramion na wyciągu dolnym', 'Biceps', [], 'wyciąg'],
-  ['przysiad', 'Przysiad ze sztangą', 'Nogi', ['Pośladki'], 'sztanga'], ['suwnica', 'Wyciskanie nogami na suwnicy', 'Nogi', ['Pośladki'], 'maszyna', 10],
-  ['wyprosty-nog', 'Prostowanie nóg na maszynie', 'Nogi', [], 'maszyna'], ['uginanie-nog', 'Uginanie nóg na maszynie', 'Nogi', [], 'maszyna'],
-  ['rdl', 'Rumuński martwy ciąg', 'Nogi', ['Pośladki', 'Plecy'], 'sztanga'], ['wykroki', 'Wykroki ze sztangielkami', 'Nogi', ['Pośladki'], 'hantle'],
-  ['bulgarskie', 'Przysiad bułgarski', 'Nogi', ['Pośladki'], 'hantle', 2.5, 1], ['hip-thrust', 'Hip thrust', 'Pośladki', ['Nogi'], 'sztanga'],
+  ['przysiad', 'Przysiad ze sztangą', 'Przód uda', ['Pośladki'], 'sztanga'], ['suwnica', 'Wyciskanie nogami na suwnicy', 'Przód uda', ['Pośladki'], 'maszyna', 10],
+  ['wyprosty-nog', 'Prostowanie nóg na maszynie', 'Przód uda', [], 'maszyna'], ['uginanie-nog', 'Uginanie nóg na maszynie', 'Tył uda', [], 'maszyna'],
+  ['rdl', 'Rumuński martwy ciąg', 'Tył uda', ['Pośladki', 'Plecy'], 'sztanga'], ['wykroki', 'Wykroki ze sztangielkami', 'Przód uda', ['Pośladki'], 'hantle'],
+  ['bulgarskie', 'Przysiad bułgarski', 'Przód uda', ['Pośladki'], 'hantle', 2.5, 1], ['hip-thrust', 'Hip thrust', 'Pośladki', ['Tył uda'], 'sztanga'],
   ['lydki-stojac', 'Wspięcia na palce stojąc', 'Łydki', [], 'maszyna'], ['lydki-siedzac', 'Wspięcia na palce siedząc', 'Łydki', [], 'maszyna'],
   ['allahy', 'Spięcia brzucha na wyciągu', 'Brzuch', [], 'wyciąg'], ['unoszenie-nog', 'Unoszenie nóg w zwisie', 'Brzuch', [], 'masa ciała'],
   ['przedramiona', 'Uginanie nadgarstków', 'Przedramiona', [], 'hantle', 1],
 ];
 const STEP = { sztanga: 2.5, hantle: 2.5, maszyna: 5, 'wyciąg': 5, 'masa ciała': 2.5 };
-const GROUPS = ['Klatka', 'Plecy', 'Barki', 'Biceps', 'Triceps', 'Nogi', 'Pośladki', 'Łydki', 'Brzuch', 'Przedramiona'];
+const GROUPS = ['Klatka', 'Plecy', 'Barki', 'Biceps', 'Triceps', 'Przód uda', 'Tył uda', 'Pośladki', 'Łydki', 'Brzuch', 'Przedramiona'];
 const EQUIP = Object.keys(STEP);
 const exData = (name, group, secondary, equip, step, uni) => ({ name, group, secondary, equip, step: step || STEP[equip], uni: !!uni, mult: equip === 'hantle' || uni ? 2 : 1 });
 const pe = ([ex, sets, r1, r2, rest, warm]) => ({ ex, sets, r1, r2, rest, warm, kg: null });
