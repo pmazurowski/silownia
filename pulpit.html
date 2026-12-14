@@ -53,6 +53,7 @@ svg text{fill:var(--mute);font-size:11px}
 .bar{display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;margin:6px 0;font-size:13px}
 .bar .t{position:relative;height:14px;background:var(--card2);border-radius:4px}
 .bar .f{position:absolute;left:0;top:0;bottom:0;background:var(--acct);border-radius:0 4px 4px 0}
+.bar .f2{position:absolute;top:0;bottom:0;background:var(--acct);opacity:.4;border-radius:0 4px 4px 0}
 .bar .g{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
 .prop{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:start}
 .prop .d{grid-column:1}
@@ -84,6 +85,7 @@ const done = () => D.list('workout').filter(w => w.end).sort((a, b) => a.start -
 const live = () => D.list('workout').filter(w => !w.end);   // trening w trakcie: tylko podgląd, edycja w telefonie
 const plan = () => { const p = D.list('plan'); return p.find(x => x.active) || p[0]; };
 const weights = () => D.list('weight').sort((a, b) => a.id < b.id ? -1 : 1);
+const serii = n => n + ' ' + (n === 1 ? 'seria' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'serie' : 'serii');   // 1 seria, 2 serie, 5 serii
 const sets1 = sets => sets.map(s => kgf(s.kg) + '×' + s.reps).join('  ');
 let tab = 'kal', sel = L.dayKey(Date.now()), month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), exSel = null;
 
@@ -130,7 +132,7 @@ function vKal() {
   for (let k = 0; k < Math.ceil((off + n) / 7) * 7; k++) {
     const d = new Date(y, m, k - off + 1), key = L.dayKey(d.getTime()), ws = byDay[key] || [];
     c += `<div class="cell ${d.getMonth() !== m ? 'out' : ''} ${key === sel ? 'sel' : ''} ${key === today ? 'today' : ''}" data-a="day" data-v="${key}"><div class="dn">${d.getDate()}</div>`
-      + ws.map(w => `<div class="wo">${esc(w.day)} · ${work(w.ex.flatMap(e => e.sets)).length} s.</div>`).join('') + live().filter(w => L.dayKey(w.start) === key).map(w => `<div class="wo live">${esc(w.day)} · w trakcie</div>`).join('')
+      + ws.map(w => `<div class="wo" title="serie robocze, bez rozgrzewki">${esc(w.day)} · ${serii(work(w.ex.flatMap(e => e.sets)).length)}</div>`).join('') + live().filter(w => L.dayKey(w.start) === key).map(w => `<div class="wo live">${esc(w.day)} · w trakcie</div>`).join('')
       + (ws.some(w => w.cardio) ? '<div class="mute">bieżnia</div>' : '') + (wt[key] != null ? `<div class="mute">${kgf(wt[key])} kg</div>` : '') + '</div>';
     if (k % 7 === 6) { const a = new Date(y, m, k - off - 5).getTime(), b = new Date(y, m, k - off + 2).getTime(), cnt = all.filter(w => w.start >= a && w.start < b).length; c += `<div class="wk ${cnt >= goal ? 'ok' : ''}" title="treningi w tygodniu / cel">${cnt}/${goal}</div>`; }
   }
@@ -175,13 +177,20 @@ function vPost() {
     return `<tr data-a="ex" data-v="${esc(id)}" class="${id === exSel ? 'on' : ''}"><td>${esc(x.name)}</td><td class="mute">${esc(x.group)}</td><td class="r">${p.ses.length}</td><td>${dm(last.t)}: ${sets1(last.sets)}</td><td class="r">${p.pr.e ? f1(p.pr.e) + ' kg' : '–'}</td><td class="r">${p.chg == null ? '<span class="mute">–</span>' : `<span class="${p.chg >= 0 ? 'up' : 'down'}">${p.chg >= 0 ? '+' : '−'}${f1(Math.abs(p.chg) * 100)}%</span>`}</td></tr>`; }).join('');
   const P = cur.p.ses, tip = o => `${dm(o.t)}\n${sets1(o.sets)}\nszac. 1RM ${f1(o.e)} kg\nobjętość ${Math.round(o.vol)} kg`;
   const first = ws[0].start, weeks = Math.min(4, Math.max(1, Math.ceil((now - first) / 7 / DAY)));
-  const g = L.groupSets(ws.filter(w => w.start > now - weeks * 7 * DAY), EXO), pw = plan() ? L.planWeek(plan(), S().goal, EXO) : { sets: {} };
+  const det = {}, g = L.groupSets(ws.filter(w => w.start > now - weeks * 7 * DAY), EXO, det), pw = plan() ? L.planWeek(plan(), S().goal, EXO) : { sets: {} };
   const gs = L.MAJOR.concat(Object.keys(g).filter(k => !L.MAJOR.includes(k))), mx = Math.max(12, ...gs.map(k => (g[k] || 0) / weeks));
-  const bars = gs.map(k => { const v = (g[k] || 0) / weeks; return `<div class="bar"><span>${esc(k)}</span><span class="t" data-tip="${esc(k)}: ${f1(v)} serii/tydz. (średnio z ${weeks} tyg.)\nw planie: ${f1(pw.sets[k] || 0)}"><span class="f" style="width:${v / mx * 100}%"></span><span class="g" style="left:${10 / mx * 100}%"></span></span><span class="${v >= 10 ? 'up' : 'mute'}">${f1(v)}</span></div>`; }).join('');
+  // rozpiska partii: główna × 1, pomocnicza × 0,5 (liczby serii z całego okna, na tydzień = suma ÷ tygodnie)
+  const part = (k, kk, lab) => { const r = Object.values(det[k] || {}).filter(x => x.k === kk).sort((a, b) => b.n - a.n); if (!r.length) return '';
+    return `\n\n${lab}: ${f1(r.reduce((a, x) => a + x.n * kk, 0))}\n` + r.map(x => `  ${x.name}: ${x.n} × ${kk === 1 ? '1' : '0,5 = ' + f1(x.n * kk)}`).join('\n'); };
+  const bars = gs.map(k => {
+    const m = Object.values(det[k] || {}).filter(x => x.k === 1).reduce((a, x) => a + x.n, 0) / weeks, v = (g[k] || 0) / weeks, s2 = v - m, pc = x => x / mx * 100;
+    const tip = `${k}: ${f1(v)} serii na tydzień${weeks > 1 ? ` (suma z ${weeks} tyg. ÷ ${weeks})` : ''}${part(k, 1, 'GŁÓWNA (× 1)')}${part(k, 0.5, 'POMOCNICZA (× 0,5)')}\n\nW planie: ${f1(pw.sets[k] || 0)}`;
+    return `<div class="bar"><span>${esc(k)}</span><span class="t" data-tip="${esc(tip)}"><span class="f" style="width:${pc(m)}%${s2 > 0 ? ';border-radius:0' : ''}"></span>${s2 > 0 ? `<span class="f2" style="left:calc(${pc(m)}% + ${m ? 2 : 0}px);width:calc(${pc(s2)}% - ${m ? 2 : 0}px)"></span>` : ''}<span class="g" style="left:${pc(10)}%"></span></span><span class="${v >= 10 ? 'up' : 'mute'}">${f1(v)}</span></div>`;
+  }).join('');
   const W = weights().filter(x => Date.parse(x.id) > now - 120 * DAY).map(x => ({ t: Date.parse(x.id + 'T12:00'), v: x.kg, tip: `${dm(Date.parse(x.id + 'T12:00'))}: ${kgf(x.kg)} kg` }));
   return `<table class="list"><tr><th>Ćwiczenie</th><th>Partia</th><th class="r">Treningi</th><th>Ostatnio</th><th class="r">Rekord szac. 1RM</th><th class="r" title="najlepszy szac. 1RM z 4 ostatnich tygodni wobec 4 poprzednich">4 tyg. vs 4 poprz.</th></tr>${tb}</table>
     <h2>${esc(cur.x.name)}</h2><div class="grid2">${chart(P.map(o => ({ t: o.t, v: o.e, tip: tip(o) })), { title: 'Szacowany 1RM (Epley, serie do 12 powt.)' })}${chart(P.map(o => ({ t: o.t, v: o.vol, tip: tip(o) })), { bars: true, title: 'Objętość treningu' })}</div>
-    <div class="grid2"><div><h2>Serie na partię w tygodniu</h2><div class="card">${bars}<p class="mute xs" style="margin:8px 0 0">Kreska = ok. 10 serii tygodniowo (ACSM 2026). Główna partia liczy się 1, pomocnicza 0,5. Średnia z ${weeks} ${weeks === 1 ? 'tygodnia' : 'tygodni'}.</p></div></div>
+    <div class="grid2"><div><h2>Serie na partię w tygodniu</h2><div class="card">${bars}<p class="mute xs" style="margin:8px 0 0">Kreska = ok. 10 serii tygodniowo (ACSM 2026). Pełny odcień = ćwiczenia na tę partię (seria = 1), jasny = ćwiczenia, w których pomaga (seria = 0,5). Najedź na pasek: rozpiska. Średnia z ${weeks} ${weeks === 1 ? 'tygodnia' : 'tygodni'}.</p></div></div>
     <div><h2>Masa ciała</h2>${chart(W, { title: 'Pomiary z 120 dni' })}</div></div>`;
 }
 

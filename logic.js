@@ -146,13 +146,13 @@ export function kcalTread(c, bw) {
   const s = c.kmh * 1000 / 60, g = (c.inc || 0) / 100, vo2 = c.kmh < 8 ? 0.1 * s + 1.8 * s * g + 3.5 : 0.2 * s + 0.9 * s * g + 3.5;
   return Math.round(vo2 * bw / 1000 * 5 * c.min);
 }
-// Serie na partię: główna = 1, pomocnicza = 0,5
-export function groupSets(workouts, exOf) {
-  const g = {};
+// Serie na partię: główna = 1, pomocnicza = 0,5. det (opcjonalnie) dostaje rozpiskę: det[partia][ćwiczenie] = {name, n, k}
+export function groupSets(workouts, exOf, det) {
+  const g = {}, add = (grp, id, x, n, k) => { g[grp] = (g[grp] || 0) + n * k; if (det) { const d = (det[grp] ||= {}); (d[id] ||= { name: x.name, n: 0, k }).n += n; } };
   for (const w of workouts) for (const e of w.ex) {
     const x = exOf(e.ex), n = work(e.sets).length; if (!x || !n) continue;
-    g[x.group] = (g[x.group] || 0) + n;
-    (x.secondary || []).forEach(k => { g[k] = (g[k] || 0) + n / 2; });
+    add(x.group, e.ex, x, n, 1);
+    (x.secondary || []).forEach(k => add(k, e.ex, x, n, 0.5));
   }
   return g;
 }
