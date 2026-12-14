@@ -42,14 +42,17 @@ export const volume = (w, multOf = () => 1) => w.ex.reduce((a, e) => a + work(e.
 
 // Historia ćwiczenia: maszyny i wyciągi tylko z tej samej siłowni
 const sameGym = (w, gym, gymDep) => !gymDep || w.gym === gym;
-export function lastFor(workouts, exId, gym, gymDep) {
-  for (let i = workouts.length - 1; i >= 0; i--) {
+// k ostatnich treningów ćwiczenia (od najstarszego), każdy z seriami roboczymi
+export function recent(workouts, exId, gym, gymDep, k = 2) {
+  const out = [];
+  for (let i = workouts.length - 1; i >= 0 && out.length < k; i--) {
     const w = workouts[i]; if (!sameGym(w, gym, gymDep)) continue;
     const e = w.ex.find(x => x.ex === exId), s = e && work(e.sets);
-    if (s && s.length) return { start: w.start, sets: s.map(x => ({ kg: x.kg, reps: x.reps })) };
+    if (s && s.length) out.unshift({ start: w.start, sets: s.map(x => ({ kg: x.kg, reps: x.reps })) });
   }
-  return null;
+  return out;
 }
+export const lastFor = (workouts, exId, gym, gymDep) => recent(workouts, exId, gym, gymDep, 1)[0] || null;
 export function best(workouts, exId, gym, gymDep, extra = []) {
   let kg = 0, e = 0, any = false;
   const add = s => { any = true; kg = Math.max(kg, s.kg); e = Math.max(e, e1(s.kg, s.reps)); };
@@ -66,21 +69,28 @@ export function prOf(s, b) {
   return pr;
 }
 
-// Podwójna progresja. L = lastFor(); s = liczba serii roboczych w planie
-export function hint(s, r1, r2, step, L) {
-  if (!L || !L.sets.length) return null;
-  const top = Math.max(...L.sets.map(x => x.kg)), atTop = L.sets.filter(x => x.kg === top), f = v => String(+v.toFixed(2)).replace('.', ',');
-  if (atTop.length >= s && atTop.every(x => x.reps >= r2))
-    return { kg: +(top + step).toFixed(2), reps: r1, txt: `${f(top + step)} kg (+${f(step)}), bo ostatnio wszystkie serie przy ${f(top)} kg doszły do ${r2} powt.` };
+// Progresja (ACSM 2009): ciężar +2–10% (małe ćwiczenia 2,5%, wielostawowe 5%, zaokrąglone do kroku), gdy wszystkie serie
+// robocze przy tym ciężarze doszły do góry zakresu na 2 ostatnich treningach. Gdy najmniejszy skok sprzętu to ponad 10% ciężaru,
+// najpierw 2 powtórzenia ponad zakres (Plotkin 2022: progresja powtórzeniami działa jak progresja ciężarem).
+// n = liczba serii roboczych w planie, S = recent() (od najstarszego), big = ćwiczenie wielostawowe
+export function hint(n, r1, r2, step, S, big) {
+  const L = S && S[S.length - 1]; if (!L || !L.sets.length) return null;
+  const f = v => String(+v.toFixed(2)).replace('.', ','), top = Math.max(...L.sets.map(x => x.kg)), atTop = L.sets.filter(x => x.kg === top);
+  const jump = !(top > 0 && step / top <= 0.1), lim = jump ? r2 + 2 : r2, inc = Math.max(step, Math.round(top * (big ? 0.05 : 0.025) / step) * step);
+  const full = o => { const a = o.sets.filter(x => x.kg === top); return a.length >= n && a.every(x => x.reps >= lim); };
+  const why = jump ? ` (skok +${f(step)} kg to ${top > 0 ? Math.round(step / top * 100) + '%' : 'dużo'}, więc najpierw ${lim} powt.)` : '';
+  if (S.length >= 2 && full(S[S.length - 2]) && full(L))
+    return { kg: +(top + inc).toFixed(2), reps: r1, rule: jump ? 'B' : 'A', txt: `${f(top + inc)} kg (+${f(inc)}), bo na 2 ostatnich treningach wszystkie serie przy ${f(top)} kg doszły do ${lim} powt.` };
+  if (full(L)) return { kg: top, reps: null, keep: true, rule: 'A', txt: `Zostań przy ${f(top)} kg i powtórz ${lim} powt.: ciężar rośnie po 2 treningach z rzędu na górze zakresu${why}.` };
   const min = Math.min(...atTop.map(x => x.reps));
-  return { kg: top, reps: null, txt: `Zostań przy ${f(top)} kg i dobij najsłabszą serię: ${min} → ${min + 1} powt.${min < r1 ? ` (poniżej zakresu ${r1}–${r2})` : ''}, bo nie wszystkie serie doszły do ${r2}.` };
+  return { kg: top, reps: null, rule: jump ? 'B' : 'A', txt: `Zostań przy ${f(top)} kg i dobij najsłabszą serię: ${min} → ${min + 1} powt.${min < r1 ? ` (poniżej zakresu ${r1}–${r2})` : ''}, cel ${lim} we wszystkich seriach${why}.` };
 }
-// Przyjęcie podpowiedzi: nowy ciężar = wszystkie serie na dół zakresu; ten sam = jak poprzednio, najsłabsza seria przy tym ciężarze +1
+// Przyjęcie podpowiedzi: nowy ciężar = wszystkie serie na dół zakresu; ten sam = jak poprzednio, najsłabsza seria przy tym ciężarze +1 (chyba że „powtórz”)
 export function applyHint(sets, h, prev) {
   const ws = sets.filter(s => !s.warm && s.st === 'plan');
   ws.forEach((s, k) => { const p = prev[k] || prev[prev.length - 1]; s.kg = h.reps ? h.kg : p.kg; s.reps = h.reps || p.reps; });
   const top = ws.filter(s => s.kg === h.kg);
-  if (!h.reps && top.length) top.reduce((a, s) => s.reps < a.reps ? s : a).reps++;
+  if (!h.reps && !h.keep && top.length) top.reduce((a, s) => s.reps < a.reps ? s : a).reps++;
   return sets;
 }
 
@@ -124,6 +134,54 @@ export function groupSets(workouts, exOf) {
     (x.secondary || []).forEach(k => { g[k] = (g[k] || 0) + n / 2; });
   }
   return g;
+}
+
+// ---------- pulpit: postępy i propozycje ----------
+export const MAJOR = ['Klatka', 'Plecy', 'Barki', 'Nogi', 'Biceps', 'Triceps'];
+// Plan na tydzień: serie (główna 1, pomocnicza 0,5) i ile razy partia jest główną; dni planu rozłożone na cel treningów w tygodniu
+export function planWeek(plan, goal, exOf) {
+  const g = {}, fq = {}, k = plan && plan.days.length ? goal / plan.days.length : 0;
+  (plan ? plan.days : []).forEach(d => {
+    const main = new Set();
+    d.ex.forEach(q => { const x = exOf(q.ex); if (!x) return; g[x.group] = (g[x.group] || 0) + q.sets * k; main.add(x.group); (x.secondary || []).forEach(s => { g[s] = (g[s] || 0) + q.sets * k / 2; }); });
+    main.forEach(m => { fq[m] = (fq[m] || 0) + k; });
+  });
+  return { sets: g, freq: fq };
+}
+// Postęp ćwiczenia: każdy trening = najlepszy szac. 1RM, najcięższa seria, objętość; zmiana 1RM: 4 ostatnie tygodnie wobec 4 poprzednich
+export function exProgress(workouts, id, mult = 1, now = Date.now()) {
+  const ses = workouts.map(w => ({ t: w.start, s: work((w.ex.find(e => e.ex === id) || { sets: [] }).sets) })).filter(o => o.s.length)
+    .map(o => ({ t: o.t, e: Math.max(...o.s.map(s => e1(s.kg, s.reps))), top: Math.max(...o.s.map(s => s.kg)), vol: o.s.reduce((a, s) => a + s.kg * s.reps * mult, 0), sets: o.s }));
+  const bestIn = (a, b) => { const x = ses.filter(o => o.t > now - a * DAY && o.t <= now - b * DAY).map(o => o.e); return x.length ? Math.max(...x) : null; };
+  const e4 = bestIn(28, 0), e8 = bestIn(56, 28), pr = ses.reduce((a, o) => o.e > a.e ? o : a, { e: 0 });
+  return { ses, pr, chg: e4 && e8 ? (e4 - e8) / e8 : null };
+}
+// Propozycje z reguł z badań. Każda: kind (A–F), tekst, dane, na których stoi, i ewentualna zmiana planu (act). Nic nie zmienia sama.
+export function proposals(workouts, plan, goal, exOf, gymDep, now = Date.now()) {
+  const out = [], f = v => String(+(+v).toFixed(1)).replace('.', ','), mss = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+  const gym = workouts.length ? workouts[workouts.length - 1].gym : null, ses = o => o.sets.map(s => f(s.kg) + '×' + s.reps).join(' ');
+  if (!plan) return out;
+  const seen = new Set();
+  plan.days.forEach((d, di) => d.ex.forEach((q, j) => {
+    const x = exOf(q.ex); if (!x || seen.has(q.ex)) return; seen.add(q.ex);
+    const S = recent(workouts, q.ex, gym, gymDep(q.ex), 2), base = { ex: q.ex, name: x.name, day: d.name };
+    if (!S.length) { out.push({ ...base, kind: '0', txt: 'Za mało danych: propozycja po pierwszym treningu z tym ćwiczeniem.', data: '' }); return; }
+    const h = hint(q.sets, q.r1, q.r2, x.step, S, (x.secondary || []).length > 0);
+    out.push({ ...base, kind: h.rule, txt: h.txt, data: S.map(o => new Date(o.start).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' }) + ': ' + ses(o)).join(' · ') + ` · zakres ${q.r1}–${q.r2}` });
+    const R = collectRests(workouts.filter(w => w.start > now - 28 * DAY), q.ex).ok, m = median(R.map(r => r.sec));
+    if (R.length >= 4 && m < 60) out.push({ ...base, kind: 'E', txt: `Mediana przerw ${mss(m)}: wydłuż do ${q.rest >= 60 ? mss(q.rest) + ' z planu' : '1–2 min'}.`, data: `${R.length} przerw z 4 tygodni`, act: q.rest < 60 ? { di, j, rest: (x.secondary || []).length ? 120 : 90 } : null });
+    const P = exProgress(workouts, q.ex, 1, now).ses;
+    if (P.length >= 4) { const last3 = Math.max(...P.slice(-3).map(o => o.e)), before = Math.max(...P.slice(0, -3).map(o => o.e));
+      if (last3 > 0 && last3 <= before) out.push({ ...base, kind: 'F', txt: `Bez poprawy szac. 1RM w 3 ostatnich treningach (najlepiej ${f(before)} kg wcześniej). Dźwignie z badań: +1 seria albo progresja powtórzeniami.`, data: `${P.length} treningów`, act: q.sets < 6 ? { di, j, sets: q.sets + 1 } : null }); }
+  }));
+  const W = planWeek(plan, goal, exOf), low = MAJOR.filter(g => (W.sets[g] || 0) < 10);
+  low.forEach(g => {
+    let at = null; plan.days.forEach((d, di) => d.ex.forEach((q, j) => { const x = exOf(q.ex); if (!at && x && x.group === g && q.sets < 6) at = { di, j, sets: q.sets + 1, name: x.name }; }));
+    out.push({ group: g, kind: 'C', txt: `${g}: ok. ${f(W.sets[g] || 0)} serii na tydzień w planie, zalecane ok. 10.${at ? ` Np. +1 seria: ${at.name}.` : ' W planie nie ma ćwiczenia na tę partię jako główną.'}`, data: `plan „${plan.name}”, ${goal} treningi w tygodniu, główna partia 1, pomocnicza 0,5`, act: at });
+  });
+  const once = MAJOR.filter(g => (W.freq[g] || 0) > 0 && W.freq[g] < 2);
+  if (once.length) out.push({ kind: 'D', txt: `Raz w tygodniu jako główna: ${once.join(', ')}. Zalecane co najmniej 2× w tygodniu; przy 2 treningach to np. dwa treningi całego ciała (A/B) z tą samą liczbą serii.`, data: `plan „${plan.name}”, ${goal} treningi w tygodniu` });
+  return out;
 }
 
 // Wnioski z danych: każdy z podstawą (ile treningów/serii, jaki próg). Nic nie zmienia planu.

@@ -118,7 +118,7 @@ function fieldIn(el) {
   }
   saveW(); return true;
 }
-function hintOf(e) { const x = EXO(e.ex); return L.hint(e.sets.filter(s => !s.warm).length, e.r1, e.r2, x.step, lastOf(e)); }
+function hintOf(e) { const x = EXO(e.ex); return L.hint(e.sets.filter(s => !s.warm).length, e.r1, e.r2, x.step, L.recent(done(), e.ex, W.gym, gymDep(e.ex), 2), (x.secondary || []).length > 0); }
 
 // ---------- widoki ----------
 function vLogin() {
@@ -560,6 +560,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 (async () => {
   try {
     await D.open(); await D.initAuth();
+    const nx = localStorage.getItem('po-logowaniu'); if (nx) { localStorage.removeItem('po-logowaniu'); if (D.user()) return location.replace(nx); }   // logowanie z pulpitu wraca przez stronę główną (adres dozwolony w Supabase)
     D.setOnChange(changed => { if (changed) { refreshW(); if (!sheet) render(); } else { const el = $('#sync'); if (el) el.outerHTML = syncDot(); } });   // bez zmian: tylko znaczek, żeby nie zgubić wpisywanego tekstu
     if (!D.SB_URL) await seed();
     else if (D.user()) { await D.sync(); if (!D.get('settings', 'settings') && !D.status.error) await seed(); }

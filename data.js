@@ -52,7 +52,7 @@ export async function initAuth() {
   if (session && (await meta.get('owner')) && (await meta.get('owner')) !== session.user) await wipe();   // inne konto na tym urządzeniu
   if (session) await meta.set('owner', session.user);
 }
-export const login = () => { location.href = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`; };
+export const login = (path = location.pathname) => { location.href = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + path)}`; };
 export async function logout() {
   if (session) fetch(SB_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + session.at } }).catch(() => {});
   await wipe();
