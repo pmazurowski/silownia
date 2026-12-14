@@ -23,6 +23,27 @@ export function restInfo(w, e, j, now = Date.now()) {
   if (sec > 900) return { ok: false, why: 'ponad 15 min', sec, warm };
   return { ok: true, sec, warm, est: !!s.est };
 }
+// Trening zamyka się sam (decyzja 14.12): ostatnia seria planu = koniec (w app.js), a gdy coś zostało: 20 min bez serii.
+// Aktywność = koniec wykonanej serii albo wznowienie po pauzie; przed pierwszą serią 40 min od startu + minuty bieżni.
+// Koniec = ostatnia aktywność, nie chwila otwarcia telefonu.
+export const IDLE = 20 * 60000;
+export function lastAct(w) {
+  let t = 0;
+  w.ex.forEach(e => e.sets.forEach(s => { if (s.st === 'done' && s.t1 > t) t = s.t1; }));
+  (w.pauses || []).forEach(p => { if (p[1] > t) t = p[1]; });
+  return t;
+}
+export function autoEnd(w, now = Date.now()) {
+  if (w.end) return null;
+  const t = lastAct(w) || w.start + ((w.cardio && w.cardio.min) || 0) * 60000, wait = lastAct(w) ? IDLE : 2 * IDLE;
+  return now - Math.max(t, w.pausedAt || 0) >= wait ? t : null;
+}
+// Zamknięcie z godziną t; zwraca true, gdy trening pusty (bez serii i bieżni) = do Kosza
+export function closeAt(w, t, why) {
+  if (w.pausedAt) { if (w.pausedAt < t) w.pauses = (w.pauses || []).concat([[w.pausedAt, t]]); w.pausedAt = null; }
+  w.end = Math.max(t, w.start); if (why) w.autoEnd = why;
+  return !w.ex.some(e => e.sets.some(x => x.st === 'done')) && !w.cardio;
+}
 // Przerwy robocze z treningów (opcjonalnie jednego ćwiczenia): sekundy z ciężarem następnej serii i jej numerem
 export function collectRests(workouts, exId) {
   const ok = [], ws = new Set(); let bad = 0;

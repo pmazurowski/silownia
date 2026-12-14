@@ -79,6 +79,12 @@ const tag = (t, on) => `<span class="tag ${on ? 'on' : ''}">${t}</span>`;
 let W = null, view = 'start', arg = null, sheet = null, ui = { cur: 0, sel: null }, AC, WL, PICK = {};
 const refreshW = () => { W = D.list('workout').find(w => !w.end) || null; };
 const saveW = () => D.put('workout', W.id, W);
+// Koniec treningu: ręczny, po ostatniej serii planu ('last') albo sam po 20 min bez serii ('idle'); pusty trening do Kosza
+async function closeW(t, why) {
+  const id = W.id, empty = L.closeAt(W, t, why);
+  await D.put('workout', id, W, empty); W = null; if (WL) WL.release();
+  if (empty) { go('start'); toast('Trening bez serii odrzucony (Kosz)'); } else go('sum', id);
+}
 
 // ---------- trening ----------
 function newEx(p, gym) {
@@ -190,13 +196,14 @@ function actionBar(st, nx) {
   const head = !ld ? '' : `<div class="row"><div class="sp"><div class="xs mute">${!same ? 'PRZEJŚCIE DO NASTĘPNEGO ĆWICZENIA' : afterWarm || s.warm ? 'PRZERWA · ROZGRZEWKA, POZA STATYSTYKĄ' : 'PRZERWA'}</div><div class="t" id="barT" data-from="${ld.t}" data-target="${target}">${mss((now() - ld.t) / 1000)}</div></div>${target ? `<div class="s mute">cel ${mss(target)}</div>` : ''}</div>${target ? '<div class="prog"><i id="barP"></i></div>' : '<div style="height:10px"></div>'}`;
   return `<div class="bar" id="bar">${head}<button class="btn big acc" data-a="end" data-i="${nx.i}" data-j="${nx.j}">Zrobione: ${lab}${nx.i !== ui.cur || (ld && !same) ? ' · ' + esc(e.name.split(' ').slice(0, 2).join(' ')) : ''}</button></div>`;
 }
+const resumeBox = w => !w.autoEnd || W || now() - w.end > 12 * 3600e3 ? '' : `<div class="hint" style="margin-top:12px">${w.autoEnd === 'idle' ? `Zamknięty sam po 20 min bez serii. Czas liczony do ${hhmm(w.end)}.` : `Koniec po ostatniej serii planu (${hhmm(w.end)}).`}<div class="row" style="margin-top:8px"><button class="btn sm acc" data-a="resume" data-v="${w.id}">Wznów trening</button></div></div>`;
 function vSum(id) {
   const w = D.get('workout', id); if (!w) return vStart();
   const prev = done().filter(x => x.id !== w.id && x.dayId === w.dayId && x.start < w.start).pop();
   const R = L.collectRests([w]), rs = L.stats(R.ok.map(r => r.sec)), k = L.kcal(L.durS(w), bwAvg() || S().bw, rs.med);
   const dn = w.ex.reduce((a, e) => a + L.work(e.sets).length, 0), pl = w.ex.reduce((a, e) => a + e.sets.filter(s => !s.warm).length, 0);
   const prs = w.ex.flatMap(e => e.sets.filter(s => s.pr).map(s => `${e.name}: ${s.pr.join(' + ')} (${kgf(s.kg)} × ${s.reps})`));
-  let h = `<h1>${esc(w.day)} zakończony</h1><div class="s mute">${dmy(w.start)} · ${hhmm(w.start)}–${hhmm(w.end)} · siłownia ${esc(w.gym)}</div><div class="kpi" style="margin-top:14px">
+  let h = `<h1>${esc(w.day)} zakończony</h1><div class="s mute">${dmy(w.start)} · ${hhmm(w.start)}–${hhmm(w.end)} · siłownia ${esc(w.gym)}</div>${resumeBox(w)}<div class="kpi" style="margin-top:14px">
     <div class="card"><div class="xs mute">CZAS BEZ PAUZ</div><div class="big">${hms(L.durS(w))}</div></div><div class="card"><div class="xs mute">SERIE ROBOCZE</div><div class="big">${dn} <span class="mute" style="font-size:16px">z ${pl}</span></div></div>
     <div class="card"><div class="xs mute">OBJĘTOŚĆ</div><div class="big">${Math.round(vol(w)).toLocaleString('pl-PL')} kg</div></div><div class="card"><div class="xs mute">PRZERWA ŚR. / MEDIANA</div><div class="big">${rs.n ? mss(rs.avg) + ' / ' + mss(rs.med) : '–'}</div></div></div>
     <div class="xs mute" style="margin-top:6px">Przerwy z ${rs.n} serii · ${R.bad} niepełnych pominięto · rozgrzewka poza statystyką${w.ex.some(e => e.sets.some(s => s.est)) ? ' · ≈ start serii szacowany: 4 s na powtórzenie' : ''}</div>`;
@@ -467,6 +474,7 @@ app.addEventListener('click', async ev => {
       if (!s.t0) { s.t0 = s.t1 - s.reps * (EXO(e.ex).uni ? 8000 : 4000); s.est = 1; }   // start szacowany: 4 s na powtórzenie, „na stronę” × 2
       if (pr.length) { s.pr = pr; toast('🏆 Rekord: ' + pr.join(' + ')); }
       if (!e.sets.some(x => x.st === 'plan')) { const n = nextSet(); if (n) ui.cur = n.i; }
+      if (!nextSet() && !runSet()) return closeW(s.t1, 'last');   // ostatnia seria planu kończy trening
       up();
     },
     pause: () => { if (W.pausedAt) { W.pauses.push([W.pausedAt, now()]); W.pausedAt = null; wake(); } else { if (runSet()) return toast('Najpierw zakończ serię'); W.pausedAt = now(); } up(); },
@@ -477,10 +485,14 @@ app.addEventListener('click', async ev => {
       }
       if (!confirm('Zakończyć trening?')) return;
       const st = runSet(); if (st) { const s = W.ex[st.i].sets[st.j]; s.st = 'done'; s.t1 = now(); }
-      if (W.pausedAt) { W.pauses.push([W.pausedAt, now()]); W.pausedAt = null; }
-      W.end = now(); const id = W.id; await saveW(); W = null; if (WL) WL.release(); go('sum', id);
+      return closeW(now());
     },
     trash: async () => { if (!confirm('Przenieść trening do Kosza? Przez 30 dni można go przywrócić.')) return; const w = D.get('workout', d.arg); await D.put('workout', w.id, w, true); go('hist'); toast('Przeniesiono do Kosza', async () => { await D.restore('workout', w.id); render(); }); },
+    resume: async () => {   // wznowienie zamkniętego treningu: czas od końca do teraz = pauza (poza czasem i przerwami)
+      if (W) return toast('Inny trening jest w trakcie');
+      const w = D.get('workout', d.v); w.pauses = (w.pauses || []).concat([[w.end, now()]]); w.end = null; delete w.autoEnd; W = w; await saveW();
+      const n = W.ex.findIndex(e => e.sets.some(s => s.st === 'plan')); ui = { cur: n < 0 ? W.ex.length - 1 : n, sel: null }; wake(); go('trening');
+    },
     untrash: async () => { await D.restore('workout', d.v); render(); toast('Przywrócono'); },
     hdEdit: async () => {
       const w = D.get('workout', d.arg), s = w.ex[i].sets[j];
@@ -545,7 +557,8 @@ app.addEventListener('click', async ev => {
   if (A[a]) await A[a]();
 });
 setInterval(() => {
-  if (!W) return;
+  if (!W || W.end) return;
+  const ae = L.autoEnd(W); if (ae) return closeW(ae, 'idle');
   const set = (id, t) => { const el = $('#' + id); if (el) el.textContent = t; };
   set('dur', hms(L.durS(W))); set('nowc', hhmm(now())); set('miniT', hms(L.durS(W)));
   const t = $('#barT'); if (!t) return;
@@ -554,7 +567,7 @@ setInterval(() => {
     if (tg) { $('#barP').style.width = Math.min(100, sec / tg * 100) + '%'; if (sec >= tg) { $('#bar').classList.add('over'); if (ui.beep !== +t.dataset.from) { ui.beep = +t.dataset.from; beep(); } } }
   } else { const st = runSet(); if (st) t.textContent = mss((now() - W.ex[st.i].sets[st.j].t0) / 1000); }
 }, 500);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wake(); if (!sheet) render(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { const ae = W && !W.end && L.autoEnd(W); if (ae) return closeW(ae, 'idle'); wake(); if (!sheet) render(); } });
 
 // ---------- start ----------
 (async () => {
@@ -565,8 +578,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     if (!D.SB_URL) await seed();
     else if (D.user()) { await D.sync(); if (!D.get('settings', 'settings') && !D.status.error) await seed(); }
     refreshW();
-    if (W) { view = 'trening'; const n = W.ex.findIndex(e => e.sets.some(s => s.st === 'run' || s.st === 'plan')); ui.cur = n < 0 ? 0 : n; wake(); }
-    render();
+    const ae = W && L.autoEnd(W);
+    if (ae) await closeW(ae, 'idle');
+    else { if (W) { view = 'trening'; const n = W.ex.findIndex(e => e.sets.some(s => s.st === 'run' || s.st === 'plan')); ui.cur = n < 0 ? 0 : n; wake(); } render(); }
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
   } catch (e) { app.innerHTML = `<div class="card" style="margin-top:20vh">Nie udało się uruchomić: ${esc(e.message)}</div>`; }
 })();
