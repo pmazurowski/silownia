@@ -33,6 +33,7 @@ h1{font-size:24px;margin:0}h2{font-size:12px;text-transform:uppercase;letter-spa
 .cell{background:var(--card);border-radius:10px;min-height:92px;padding:6px 8px;cursor:pointer;border:1.5px solid transparent;font-size:12px}
 .cell:hover{border-color:var(--line)}.cell.sel{border-color:var(--acct)}.cell.out{opacity:.4}
 .cell .dn{font-weight:650;font-size:13px;margin-bottom:3px}.cell.today .dn{color:var(--acct)}
+.cell .wo.live{background:none;border:1px solid var(--acct);color:var(--acct)}
 .cell .wo{background:var(--acc);color:var(--on);border-radius:6px;padding:2px 6px;font-weight:650;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute)}.wk.ok{color:var(--acct);font-weight:700}
 .panel{position:sticky;top:76px;max-height:calc(100vh - 90px);overflow:auto}
@@ -80,6 +81,7 @@ const EXO = id => D.get('exercise', id);
 const exOr = id => EXO(id) || { name: id, group: 'Inne', secondary: [], step: 2.5, mult: 1, equip: 'sztanga' };
 const gymDep = id => ['maszyna', 'wyciąg'].includes(exOr(id).equip);
 const done = () => D.list('workout').filter(w => w.end).sort((a, b) => a.start - b.start);
+const live = () => D.list('workout').filter(w => !w.end);   // trening w trakcie: tylko podgląd, edycja w telefonie
 const plan = () => { const p = D.list('plan'); return p.find(x => x.active) || p[0]; };
 const weights = () => D.list('weight').sort((a, b) => a.id < b.id ? -1 : 1);
 const sets1 = sets => sets.map(s => kgf(s.kg) + '×' + s.reps).join('  ');
@@ -128,7 +130,7 @@ function vKal() {
   for (let k = 0; k < Math.ceil((off + n) / 7) * 7; k++) {
     const d = new Date(y, m, k - off + 1), key = L.dayKey(d.getTime()), ws = byDay[key] || [];
     c += `<div class="cell ${d.getMonth() !== m ? 'out' : ''} ${key === sel ? 'sel' : ''} ${key === today ? 'today' : ''}" data-a="day" data-v="${key}"><div class="dn">${d.getDate()}</div>`
-      + ws.map(w => `<div class="wo">${esc(w.day)} · ${work(w.ex.flatMap(e => e.sets)).length} s.</div>`).join('')
+      + ws.map(w => `<div class="wo">${esc(w.day)} · ${work(w.ex.flatMap(e => e.sets)).length} s.</div>`).join('') + live().filter(w => L.dayKey(w.start) === key).map(w => `<div class="wo live">${esc(w.day)} · w trakcie</div>`).join('')
       + (ws.some(w => w.cardio) ? '<div class="mute">bieżnia</div>' : '') + (wt[key] != null ? `<div class="mute">${kgf(wt[key])} kg</div>` : '') + '</div>';
     if (k % 7 === 6) { const a = new Date(y, m, k - off - 5).getTime(), b = new Date(y, m, k - off + 2).getTime(), cnt = all.filter(w => w.start >= a && w.start < b).length; c += `<div class="wk ${cnt >= goal ? 'ok' : ''}" title="treningi w tygodniu / cel">${cnt}/${goal}</div>`; }
   }
@@ -141,7 +143,8 @@ function vDay(key) {
   const ws = done().filter(w => L.dayKey(w.start) === key), wk = D.get('weight', key);
   let h = `<h1 style="font-size:20px;margin:0 0 10px">${new Date(key + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h1>`
     + `<div class="card row">Masa ciała <input class="inp num" data-f="weight" data-v="${key}" value="${wk ? kgf(wk.kg) : ''}" placeholder="–"> kg<span class="sp"></span><span class="mute xs">${wk && wk.source ? esc(wk.source) : ''}</span></div>`;
-  if (!ws.length) return h + '<p class="mute">Brak treningu tego dnia. Trening wsteczny dodasz w aplikacji na telefon (Historia → + Wstecz).</p>';
+  h += live().filter(w => L.dayKey(w.start) === key).map(w => `<div class="card"><b>${esc(w.day)}</b> <span class="mute s">od ${hhmm(w.start)} · ${work(w.ex.flatMap(e => e.sets)).length} serii</span><p class="s" style="margin:6px 0 0">Trening w trakcie: zakończ go w telefonie („Wszystko zrobione · zakończ trening”), potem pojawi się tu do edycji i w postępach.</p></div>`).join('');
+  if (!ws.length) return h + (live().some(w => L.dayKey(w.start) === key) ? '' : '<p class="mute">Brak treningu tego dnia. Trening wsteczny dodasz w aplikacji na telefon (Historia → + Wstecz).</p>');
   return h + ws.map(wEdit).join('');
 }
 function wEdit(w) {
