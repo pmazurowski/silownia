@@ -184,7 +184,7 @@ function vPost() {
     return `\n\n${lab}: ${f1(r.reduce((a, x) => a + x.n * kk, 0))}\n` + r.map(x => `  ${x.name}: ${x.n} × ${kk === 1 ? '1' : '0,5 = ' + f1(x.n * kk)}`).join('\n'); };
   const bars = gs.map(k => {
     const m = Object.values(det[k] || {}).filter(x => x.k === 1).reduce((a, x) => a + x.n, 0) / weeks, v = (g[k] || 0) / weeks, s2 = v - m, pc = x => x / mx * 100;
-    const tip = `${k}: ${f1(v)} serii na tydzień${weeks > 1 ? ` (suma z ${weeks} tyg. ÷ ${weeks})` : ''}${part(k, 1, 'GŁÓWNA (× 1)')}${part(k, 0.5, 'POMOCNICZA (× 0,5)')}\n\nW planie: ${f1(pw.sets[k] || 0)}`;
+    const tip = `${k}: ${Number.isInteger(v) ? serii(v) : f1(v) + ' serii'} na tydzień${weeks > 1 ? ` (suma z ${weeks} tyg. ÷ ${weeks})` : ''}${part(k, 1, 'GŁÓWNA (× 1)')}${part(k, 0.5, 'POMOCNICZA (× 0,5)')}\n\nW planie: ${f1(pw.sets[k] || 0)}`;
     return `<div class="bar"><span>${esc(k)}</span><span class="t" data-tip="${esc(tip)}"><span class="f" style="width:${pc(m)}%${s2 > 0 ? ';border-radius:0' : ''}"></span>${s2 > 0 ? `<span class="f2" style="left:calc(${pc(m)}% + ${m ? 2 : 0}px);width:calc(${pc(s2)}% - ${m ? 2 : 0}px)"></span>` : ''}<span class="g" style="left:${pc(10)}%"></span></span><span class="${v >= 10 ? 'up' : 'mute'}">${f1(v)}</span></div>`;
   }).join('');
   const W = weights().filter(x => Date.parse(x.id) > now - 120 * DAY).map(x => ({ t: Date.parse(x.id + 'T12:00'), v: x.kg, tip: `${dm(Date.parse(x.id + 'T12:00'))}: ${kgf(x.kg)} kg` }));
