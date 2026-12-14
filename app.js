@@ -102,6 +102,22 @@ function nextSet() {
 }
 function lastDone() { let b = null; W.ex.forEach((e, i) => e.sets.forEach((s, j) => { if (s.st === 'done' && s.t1 && (!b || s.t1 > b.t)) b = { i, j, t: s.t1 }; })); return b; }
 const lastOf = e => L.lastFor(done(), e.ex, W.gym, gymDep(e.ex));
+// Pierwszy raz: ciężar idzie za serią na puste serie niżej, dopóki ich nie ruszysz
+function kgFollow(e, j, v) { const s = e.sets[j]; s.kg = v; delete s.auto; e.sets.forEach((x, k) => { if (k > j && x.st === 'plan' && (x.kg == null || x.auto) && !x.warm === !s.warm) { x.kg = v; x.auto = 1; } }); }
+const cardioTxt = c => [c.min != null && c.min + ' min', c.kmh != null && kgf(c.kmh) + ' km/h', c.inc != null && kgf(c.inc) + '%'].filter(Boolean).join(' · ');
+// Pola treningu (kg, powtórzenia, bieżnia): zapis w trakcie pisania, bez przerysowania ekranu, żeby nie zamykać klawiatury
+function fieldIn(el) {
+  const c = el.dataset.c, v = el.value.trim() === '' ? null : num(el.value);
+  if (c === 'kg' || c === 'reps') {
+    const e = W.ex[+el.dataset.i]; if (!e || v == null || v < 0 || v > (c === 'kg' ? 500 : 100)) return false;
+    if (c === 'kg') kgFollow(e, +el.dataset.j, v); else e.sets[+el.dataset.j].reps = Math.round(v);
+  } else {
+    if (v != null && (v < 0 || v > { min: 300, kmh: 25, inc: 30 }[c])) return false;
+    const o = W.cardio || {}; if (v == null) delete o[c]; else o[c] = v;
+    W.cardio = Object.keys(o).length ? o : undefined;
+  }
+  saveW(); return true;
+}
 function hintOf(e) { const x = EXO(e.ex); return L.hint(e.sets.filter(s => !s.warm).length, e.r1, e.r2, x.step, lastOf(e)); }
 
 // ---------- widoki ----------
@@ -134,9 +150,9 @@ function syncDot() {
   return D.status.error ? `<span id="sync" class="tag warn tap" data-a="go" data-v="set" title="${esc(D.status.error)}">⚠︎ SYNC</span>` : `<span id="sync" class="tag">${D.status.pending ? D.status.pending + ' DO WYSŁANIA' : '✓ W BAZIE'}</span>`;
 }
 function focusCard(e, i, j, s) {
-  const x = EXO(e.ex), at = `data-i="${i}" data-j="${j}"`;
-  return `<div class="focus"><div class="step"><button data-a="kg-" ${at} aria-label="mniej kg">−</button><div class="val tap" data-a="kgSet" ${at}>${kgf(s.kg)}<small>kg${x.mult === 2 && !x.uni ? ' / szt.' : ''}</small></div><button data-a="kg+" ${at} aria-label="więcej kg">+</button></div>
-    <div class="step"><button data-a="r-" ${at} aria-label="mniej powtórzeń">−</button><div class="val tap" data-a="rSet" ${at}>${s.reps == null ? '–' : s.reps}<small>powt.${x.uni ? ' / stronę' : ''}</small></div><button data-a="r+" ${at} aria-label="więcej powtórzeń">+</button></div>
+  const x = EXO(e.ex), at = `data-i="${i}" data-j="${j}"`, f = (c, v, mode, lab) => `<label class="val"><input data-c="${c}" ${at} inputmode="${mode}" enterkeyhint="done" value="${v}" placeholder="–" style="width:${Math.max(1, v.length) + 0.6}ch" aria-label="${lab}">`;
+  return `<div class="focus"><div class="step"><button data-a="kg-" ${at} aria-label="mniej kg">−</button>${f('kg', s.kg == null ? '' : kgf(s.kg), 'decimal', 'ciężar w kg')}<small>kg${x.mult === 2 && !x.uni ? ' / szt.' : ''}</small></label><button data-a="kg+" ${at} aria-label="więcej kg">+</button></div>
+    <div class="step"><button data-a="r-" ${at} aria-label="mniej powtórzeń">−</button>${f('reps', s.reps == null ? '' : String(s.reps), 'numeric', 'powtórzenia')}<small>powt.${x.uni ? ' / stronę' : ''}</small></label><button data-a="r+" ${at} aria-label="więcej powtórzeń">+</button></div>
     <div class="row" style="justify-content:flex-end;gap:6px">${s.st === 'plan' ? `<button class="btn sm ghost" data-a="skip" ${at}>Pomiń serię</button>` : ''}<button class="btn sm ghost" data-a="delSet" ${at}>Usuń</button></div></div>`;
 }
 function vTrening() {
@@ -144,6 +160,8 @@ function vTrening() {
   let h = `<div class="top"><div class="row"><div class="sp"><div class="xs mute">${esc(W.day)} · siłownia ${esc(W.gym)}</div><div class="dur" id="dur">${hms(L.durS(W))}</div>
     <div class="xs mute">start ${hhmm(W.start)} · teraz <span id="nowc">${hhmm(now())}</span>${W.pausedAt ? ' · <b style="color:var(--warn)">WSTRZYMANY</b>' : ''}</div></div>
     <button class="btn sm" data-a="tab" data-v="start">Zwiń</button><button class="btn sm" data-a="pause">${W.pausedAt ? 'Wznów' : 'Pauza'}</button><button class="btn sm acc" data-a="finish">Koniec</button></div></div>`;
+  const lc = (done().filter(w => w.cardio).pop() || {}).cardio, c = W.cardio || {}, ci = (k, u, m) => `<label class="ci"><input data-c="${k}" inputmode="${m}" enterkeyhint="done" value="${c[k] == null ? '' : kgf(c[k])}" placeholder="${lc && lc[k] != null ? kgf(lc[k]) : ''}" aria-label="bieżnia ${u}"><small>${u}</small></label>`;
+  h += `<div class="card cardio"><div class="row"><div class="xs mute sp">BIEŻNIA${lc ? ' · ostatnio ' + esc(cardioTxt(lc)) : ''}</div>${lc && !W.cardio ? '<button class="btn sm ghost" data-a="cardioLast">Jak ostatnio</button>' : ''}</div><div class="row" style="gap:8px;margin-top:6px">${ci('min', 'min', 'numeric')}${ci('kmh', 'km/h', 'decimal')}${ci('inc', '% nachylenia', 'decimal')}</div></div>`;
   W.ex.forEach((e, i) => {
     const x = EXO(e.ex), all = e.sets.filter(s => !s.warm && s.st !== 'skip').length, dn = L.work(e.sets).length;
     const info = `${e.sets.filter(s => !s.warm).length} × ${e.r1}–${e.r2}${x.uni ? ' na stronę' : ''} · przerwa ${mss(e.rest)}`, tg = tag(`${dn}/${all}`, dn && dn === all);
@@ -156,7 +174,7 @@ function vTrening() {
     e.sets.forEach((s, j) => {
       const lab = s.warm ? 'R' + (++wn) : ++nn, r = L.restInfo(W, e, j), isSel = sel && sel.i === i && sel.j === j;
       const right = s.st === 'done' ? `<span class="xs mute">${s.pr ? tag('REKORD', 1) + ' ' : ''}${s.t1 ? hhmm(s.t1) : ''}</span>` : s.st === 'run' ? '<span class="tag warn">W TRAKCIE</span>' : s.st === 'skip' ? '<span class="xs">pominięta</span>' : '';
-      h += `<div class="set ${s.st} tap" data-a="sel" data-i="${i}" data-j="${j}"><span class="n">${lab}</span><div><span class="v b">${kgf(s.kg)} kg × ${s.reps == null ? '–' : s.reps}</span>${r && (r.ok || r.sec != null || r.why) ? `<div class="xs" style="color:${r.ok ? 'var(--mute)' : 'var(--warn)'}">przerwa ${r.sec != null ? mss(r.sec) : ''}${r.ok ? (r.warm ? ' · rozgrzewka' : '') : ' · niepełna (' + r.why + ')'}</div>` : ''}</div>${right}</div>`;
+      h += `<div class="set ${s.st} tap" data-a="sel" data-i="${i}" data-j="${j}"><span class="n">${lab}</span><div><span class="v b">${kgf(s.kg)} kg × ${s.reps == null ? '–' : s.reps}</span>${r && (r.ok || r.sec != null || r.why) ? `<div class="xs" style="color:${r.ok ? 'var(--mute)' : 'var(--warn)'}">przerwa ${r.est ? '≈' : ''}${r.sec != null ? mss(r.sec) : ''}${r.ok ? (r.warm ? ' · rozgrzewka' : '') : ' · niepełna (' + r.why + ')'}</div>` : ''}</div>${right}</div>`;
       if (isSel && s.st !== 'skip') h += focusCard(e, i, j, s);
     });
     h += `<div class="row wrap" style="margin-top:10px;gap:6px"><button class="btn sm" data-a="addSet" data-i="${i}">+ Seria</button><button class="btn sm" data-a="addWarm" data-i="${i}">+ Rozgrzewka</button><button class="btn sm" data-a="mv" data-d="-1" data-i="${i}" aria-label="ćwiczenie wyżej">↑</button><button class="btn sm" data-a="mv" data-d="1" data-i="${i}" aria-label="ćwiczenie niżej">↓</button><button class="btn sm" data-a="delEx" data-i="${i}">Usuń ćwiczenie</button></div></div></div>`;
@@ -168,9 +186,9 @@ function actionBar(st, nx) {
   if (st) { const e = W.ex[st.i], s = e.sets[st.j]; return `<div class="bar"><div class="xs mute">SERIA W TRAKCIE · ${esc(e.name)}</div><div class="t" id="barT">${mss((now() - s.t0) / 1000)}</div><button class="btn big acc" style="margin-top:10px" data-a="end" data-i="${st.i}" data-j="${st.j}">Zakończ serię · ${kgf(s.kg)} kg × ${s.reps == null ? '–' : s.reps}</button></div>`; }
   if (!nx) return `<div class="bar"><button class="btn big acc" data-a="finish">Wszystko zrobione · zakończ trening</button></div>`;
   const ld = lastDone(), e = W.ex[nx.i], s = e.sets[nx.j], same = ld && ld.i === nx.i, afterWarm = ld && W.ex[ld.i].sets[ld.j].warm;
-  const target = same && !afterWarm && !s.warm ? W.ex[ld.i].rest : 0, lab = s.warm ? 'rozgrzewkę' : 'serię ' + e.sets.filter((x, k) => !x.warm && k <= nx.j).length;
+  const target = same && !afterWarm && !s.warm ? W.ex[ld.i].rest : 0, lab = s.warm ? 'rozgrzewka' : 'seria ' + e.sets.filter((x, k) => !x.warm && k <= nx.j).length;
   const head = !ld ? '' : `<div class="row"><div class="sp"><div class="xs mute">${!same ? 'PRZEJŚCIE DO NASTĘPNEGO ĆWICZENIA' : afterWarm || s.warm ? 'PRZERWA · ROZGRZEWKA, POZA STATYSTYKĄ' : 'PRZERWA'}</div><div class="t" id="barT" data-from="${ld.t}" data-target="${target}">${mss((now() - ld.t) / 1000)}</div></div>${target ? `<div class="s mute">cel ${mss(target)}</div>` : ''}</div>${target ? '<div class="prog"><i id="barP"></i></div>' : '<div style="height:10px"></div>'}`;
-  return `<div class="bar" id="bar">${head}<button class="btn big acc" data-a="start" data-i="${nx.i}" data-j="${nx.j}">Rozpocznij ${lab}${nx.i !== ui.cur || (ld && !same) ? ' · ' + esc(e.name.split(' ').slice(0, 2).join(' ')) : ''}</button></div>`;
+  return `<div class="bar" id="bar">${head}<button class="btn big acc" data-a="end" data-i="${nx.i}" data-j="${nx.j}">Zrobione: ${lab}${nx.i !== ui.cur || (ld && !same) ? ' · ' + esc(e.name.split(' ').slice(0, 2).join(' ')) : ''}</button></div>`;
 }
 function vSum(id) {
   const w = D.get('workout', id); if (!w) return vStart();
@@ -181,16 +199,16 @@ function vSum(id) {
   let h = `<h1>${esc(w.day)} zakończony</h1><div class="s mute">${dmy(w.start)} · ${hhmm(w.start)}–${hhmm(w.end)} · siłownia ${esc(w.gym)}</div><div class="kpi" style="margin-top:14px">
     <div class="card"><div class="xs mute">CZAS BEZ PAUZ</div><div class="big">${hms(L.durS(w))}</div></div><div class="card"><div class="xs mute">SERIE ROBOCZE</div><div class="big">${dn} <span class="mute" style="font-size:16px">z ${pl}</span></div></div>
     <div class="card"><div class="xs mute">OBJĘTOŚĆ</div><div class="big">${Math.round(vol(w)).toLocaleString('pl-PL')} kg</div></div><div class="card"><div class="xs mute">PRZERWA ŚR. / MEDIANA</div><div class="big">${rs.n ? mss(rs.avg) + ' / ' + mss(rs.med) : '–'}</div></div></div>
-    <div class="xs mute" style="margin-top:6px">Przerwy z ${rs.n} serii · ${R.bad} niepełnych pominięto · rozgrzewka poza statystyką</div>`;
+    <div class="xs mute" style="margin-top:6px">Przerwy z ${rs.n} serii · ${R.bad} niepełnych pominięto · rozgrzewka poza statystyką${w.ex.some(e => e.sets.some(s => s.est)) ? ' · ≈ start serii szacowany: 4 s na powtórzenie' : ''}</div>`;
   h += `<h2>Rekordy</h2><div class="card s">${prs.length ? prs.map(x => '🏆 ' + esc(x)).join('<br>') : '<span class="mute">Bez nowych rekordów.</span>'}</div>`;
   if (prev) h += compareTable(prev, w);
   h += kcalCard(k, w);
   return h + `<button class="btn big acc" style="margin-top:16px" data-a="tab" data-v="start">Gotowe</button>`;
 }
 function kcalCard(k, w) {
-  if (!k) return `<h2>Kalorie</h2><div class="card s mute">${w.imported ? 'Trening dodany wstecz, bez czasu trwania: bez szacunku.' : 'Trening krótszy niż 10 min: bez szacunku kalorii.'}</div>`;
-  const bw = bwAvg();
-  return `<h2>Kalorie</h2><div class="card"><div class="row"><div class="big">~${k.v} kcal</div><span class="tag warn">SZACUNEK</span></div><div class="s mute">przedział ${k.lo}–${k.hi} kcal. Metoda: MET ${String(k.met).replace('.', ',')} (${k.met === 5 ? 'intensywny, mediana przerw poniżej 90 s' : 'umiarkowany'}) × ${f1(bw || S().bw)} kg (${bw ? 'średnia 7 dni' : 'masa z Ustawień, brak pomiarów'}) × ${(L.durS(w) / 3600).toFixed(2).replace('.', ',')} h. Bez tętna to tylko przybliżenie. Nie liczymy z podniesionego ciężaru.</div></div>`;
+  const bw = bwAvg(), t = L.kcalTread(w.cardio, bw || S().bw), tl = t ? ` Bieżnia ${esc(cardioTxt(w.cardio))}: ~${t} kcal, równanie ACSM (prędkość, nachylenie, masa ciała)${k ? ', doliczona wyżej' : ''}.` : '', r = x => Math.round(x / 10) * 10;
+  if (!k) return `<h2>Kalorie</h2><div class="card s mute">${w.imported ? 'Trening dodany wstecz, bez czasu trwania: bez szacunku.' : 'Trening krótszy niż 10 min: bez szacunku kalorii.'}${tl}</div>`;
+  return `<h2>Kalorie</h2><div class="card"><div class="row"><div class="big">~${r(k.v + t)} kcal</div><span class="tag warn">SZACUNEK</span></div><div class="s mute">przedział ${r(k.lo + t * .85)}–${r(k.hi + t * 1.15)} kcal.${tl} Siłownia: MET ${String(k.met).replace('.', ',')} (${k.met === 5 ? 'intensywny, mediana przerw poniżej 90 s' : 'umiarkowany'}) × ${f1(bw || S().bw)} kg (${bw ? 'średnia 7 dni' : 'masa z Ustawień, brak pomiarów'}) × ${(L.durS(w) / 3600).toFixed(2).replace('.', ',')} h. Bez tętna to tylko przybliżenie. Nie liczymy z podniesionego ciężaru.</div></div>`;
 }
 function compareTable(a, b) {
   const ids = [...new Set([...a.ex, ...b.ex].map(e => e.ex))], sv = e => e ? Math.round(L.work(e.sets).reduce((s, x) => s + x.kg * x.reps * multOf(e.ex), 0)) : 0, ss = e => e ? L.work(e.sets).map(x => kgf(x.kg) + '×' + x.reps).join(' ') : '–';
@@ -203,16 +221,16 @@ function vHist(off = 0) {
   let h = `<div class="row"><h1 class="sp">Historia</h1><button class="btn sm" data-a="backfill">+ Wstecz</button></div><div class="card"><div class="row" style="margin-bottom:8px"><button class="btn sm ghost" data-a="go" data-v="hist" data-arg="${off - 1}" aria-label="poprzedni miesiąc">‹</button><div class="sp b" style="text-align:center">${y.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })} · ${on.size}</div><button class="btn sm ghost" data-a="go" data-v="hist" data-arg="${off + 1}" aria-label="następny miesiąc">›</button></div>
     <div class="cal">${['pn', 'wt', 'śr', 'cz', 'pt', 'so', 'nd'].map(x => `<span class="h">${x}</span>`).join('')}${'<span></span>'.repeat(first)}${Array.from({ length: nd }, (_, i) => `<span class="${on.has(i + 1) ? 'on' : ''}">${i + 1}</span>`).join('')}</div></div><h2>Treningi · ${ws.length}</h2>`;
   if (!ws.length) h += '<div class="card s mute">Jeszcze nic. Pierwszy trening pojawi się tu po zakończeniu.</div>';
-  [...ws].reverse().forEach(w => { h += `<div class="card tap" data-a="go" data-v="hd" data-arg="${w.id}"><div class="row"><div class="sp"><div class="b">${esc(w.day)} · ${new Date(w.start).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' })}</div><div class="s mute">${pl(w.ex.reduce((a, e) => a + L.work(e.sets).length, 0), 'seria', 'serie', 'serii')} · ${Math.round(vol(w)).toLocaleString('pl-PL')} kg · ${esc(w.gym)}${w.imported ? ' · dodany wstecz' : ' · ' + hms(L.durS(w))}</div></div>${w.ex.some(e => e.sets.some(s => s.pr)) ? tag('REKORD', 1) : ''}<span class="mute">›</span></div></div>`; });
+  [...ws].reverse().forEach(w => { h += `<div class="card tap" data-a="go" data-v="hd" data-arg="${w.id}"><div class="row"><div class="sp"><div class="b">${esc(w.day)} · ${new Date(w.start).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' })}</div><div class="s mute">${pl(w.ex.reduce((a, e) => a + L.work(e.sets).length, 0), 'seria', 'serie', 'serii')} · ${Math.round(vol(w)).toLocaleString('pl-PL')} kg · ${esc(w.gym)}${w.imported ? ' · dodany wstecz' : ' · ' + hms(L.durS(w))}${w.cardio ? ' · bieżnia ' + esc(cardioTxt(w.cardio)) : ''}</div></div>${w.ex.some(e => e.sets.some(s => s.pr)) ? tag('REKORD', 1) : ''}<span class="mute">›</span></div></div>`; });
   return h;
 }
 function vHd(id) {
   const w = D.get('workout', id); if (!w || !w.end) return vHist();
   const others = done().filter(x => x.id !== w.id && x.dayId === w.dayId), cmp = (PICK.cmp && D.get('workout', PICK.cmp)) || others.filter(x => x.start < w.start).pop();
-  let h = `<button class="btn sm ghost" data-a="tab" data-v="hist">‹ Historia</button><h1>${esc(w.day)} · ${dmy(w.start)}</h1><div class="s mute">${w.imported ? 'Dodany wstecz: bez godzin serii, więc przerwy mają status „brak danych”.' : `${hhmm(w.start)}–${hhmm(w.end)} · ${hms(L.durS(w))} bez pauz · siłownia ${esc(w.gym)}`}</div><div class="xs mute" style="margin-top:4px">Dotknij serii, żeby poprawić ciężar albo powtórzenia.</div>`;
+  let h = `<button class="btn sm ghost" data-a="tab" data-v="hist">‹ Historia</button><h1>${esc(w.day)} · ${dmy(w.start)}</h1><div class="s mute">${w.imported ? 'Dodany wstecz: bez godzin serii, więc przerwy mają status „brak danych”.' : `${hhmm(w.start)}–${hhmm(w.end)} · ${hms(L.durS(w))} bez pauz · siłownia ${esc(w.gym)}`}${w.cardio ? ' · bieżnia ' + esc(cardioTxt(w.cardio)) : ''}</div><div class="xs mute" style="margin-top:4px">Dotknij serii, żeby poprawić ciężar albo powtórzenia.</div>`;
   w.ex.forEach((e, i) => {
     let nn = 0;
-    h += `<div class="card"><div class="b">${esc(e.name)}</div><table><tr><th>#</th><th>kg × powt.</th><th>start</th><th>przerwa</th></tr>${e.sets.map((s, j) => { const r = L.restInfo(w, e, j); return `<tr class="tap" data-a="hdEdit" data-arg="${w.id}" data-i="${i}" data-j="${j}" style="${s.st !== 'done' ? 'opacity:.5' : ''}"><td>${s.warm ? 'R' : ++nn}</td><td>${s.st === 'skip' ? 'pominięta' : s.st === 'plan' ? 'niewykonana' : kgf(s.kg) + ' × ' + s.reps}${s.pr ? ' 🏆' : ''}</td><td>${s.t0 ? hhmm(s.t0) : '–'}</td><td style="color:${r && !r.ok ? 'var(--warn)' : 'inherit'}">${r ? (r.sec != null ? mss(r.sec) : '') + (r.ok ? (r.warm ? ' rozgrz.' : '') : ' ' + r.why) : '–'}</td></tr>`; }).join('')}</table></div>`;
+    h += `<div class="card"><div class="b">${esc(e.name)}</div><table><tr><th>#</th><th>kg × powt.</th><th>start</th><th>przerwa</th></tr>${e.sets.map((s, j) => { const r = L.restInfo(w, e, j); return `<tr class="tap" data-a="hdEdit" data-arg="${w.id}" data-i="${i}" data-j="${j}" style="${s.st !== 'done' ? 'opacity:.5' : ''}"><td>${s.warm ? 'R' : ++nn}</td><td>${s.st === 'skip' ? 'pominięta' : s.st === 'plan' ? 'niewykonana' : kgf(s.kg) + ' × ' + s.reps}${s.pr ? ' 🏆' : ''}</td><td>${s.t0 ? hhmm(s.t0) : '–'}</td><td style="color:${r && !r.ok ? 'var(--warn)' : 'inherit'}">${r ? (r.est ? '≈' : '') + (r.sec != null ? mss(r.sec) : '') + (r.ok ? (r.warm ? ' rozgrz.' : '') : ' ' + r.why) : '–'}</td></tr>`; }).join('')}</table></div>`;
   });
   if (others.length) h += `<h2>Porównaj z</h2><select class="inp" data-a2="cmp" data-arg="${w.id}">${others.slice().reverse().map(x => `<option value="${x.id}" ${cmp && cmp.id === x.id ? 'selected' : ''}>${esc(x.day)} · ${dmy(x.start)}</option>`).join('')}</select>` + (cmp ? (cmp.start < w.start ? compareTable(cmp, w) : compareTable(w, cmp)) : '');
   if (!w.imported) h += kcalCard(L.kcal(L.durS(w), bwAvg() || S().bw, L.stats(L.collectRests([w]).ok.map(r => r.sec)).med), w);
@@ -394,10 +412,14 @@ function exportCsv() {
 }
 
 // ---------- akcje ----------
-app.addEventListener('input', ev => { if (ev.target.id === 'q') { const q = ev.target.value.toLowerCase(); document.querySelectorAll('[data-q]').forEach(el => { el.style.display = el.dataset.q.includes(q) ? '' : 'none'; }); } });
+app.addEventListener('input', ev => { const el = ev.target; if (el.dataset.c && W) { if (el.dataset.j) el.style.width = Math.max(1, el.value.length) + 0.6 + 'ch'; fieldIn(el); return; } if (ev.target.id === 'q') { const q = ev.target.value.toLowerCase(); document.querySelectorAll('[data-q]').forEach(el => { el.style.display = el.dataset.q.includes(q) ? '' : 'none'; }); } });
 app.addEventListener('change', async ev => {
   const el = ev.target;
   if (el.dataset.a2 === 'cmp') { PICK.cmp = el.value; render(); return; }
+  if (el.dataset.c && W) {   // koniec pisania: zła liczba wraca do zapisanej; przerysowanie później, żeby nie zjeść dotknięcia „Zrobione”
+    if (!fieldIn(el) && !(el.dataset.j && el.value.trim() === '')) toast('Sprawdź liczbę');
+    setTimeout(() => { if (!(document.activeElement && document.activeElement.dataset.c)) render(); }, 300); return;
+  }
   const k = el.dataset.set; if (!k) return;
   const s = S(), v = el.type === 'checkbox' ? el.checked : el.dataset.num ? num(el.value) : el.value;
   if (el.dataset.num && (v == null || v < +el.min || (el.max && v > +el.max))) { toast(`Wartość ${el.min}–${el.max}`); render(); return; }
@@ -413,7 +435,7 @@ app.addEventListener('click', async ev => {
   if (el.dataset.a === 'close' && ev.target.closest('[data-stop]')) return;
   const a = el.dataset.a, i = +el.dataset.i, j = +el.dataset.j, d = el.dataset;
   const E = () => W.ex[i], ST = () => W.ex[i].sets[j], step = () => EXO(E().ex).step || 2.5, up = async () => { await saveW(); render(); };
-  const kgTo = v => { const s = ST(); s.kg = v; delete s.auto; E().sets.forEach((x, k) => { if (k > j && x.st === 'plan' && (x.kg == null || x.auto) && !x.warm === !s.warm) { x.kg = v; x.auto = 1; } }); up(); };   // pierwszy raz: ciężar idzie za serią na puste serie niżej, dopóki ich nie ruszysz
+  const kgTo = v => { kgFollow(E(), j, v); up(); };
   const ask = (q, v, mn, mx) => { const r = prompt(q, v == null ? '' : kgf(v)); if (r == null) return null; const x = num(r); if (x == null || x < mn || x > mx) { toast(`Podaj liczbę ${mn}–${mx}`); return null; } return x; };
   const savePlan = async p => { await D.put('plan', p.id, p); render(); };
   const A = {
@@ -425,8 +447,7 @@ app.addEventListener('click', async ev => {
     sel: () => { ui.cur = i; ui.sel = ui.sel && ui.sel.i === i && ui.sel.j === j ? null : { i, j }; render(); },
     'kg-': () => kgTo(Math.max(0, +((ST().kg || 0) - step()).toFixed(2))), 'kg+': () => kgTo(+((ST().kg || 0) + step()).toFixed(2)),
     'r-': () => { ST().reps = Math.max(0, (ST().reps || 0) - 1); up(); }, 'r+': () => { ST().reps = Math.min(100, (ST().reps || 0) + 1); up(); },
-    kgSet: () => { const x = ask('Ciężar (kg)', ST().kg, 0, 500); if (x != null) kgTo(x); },
-    rSet: () => { const x = ask('Powtórzenia', ST().reps, 0, 100); if (x != null) { ST().reps = Math.round(x); up(); } },
+    cardioLast: () => { W.cardio = { ...(done().filter(w => w.cardio).pop() || {}).cardio }; up(); },
     skip: () => { ST().st = 'skip'; ui.sel = null; up(); },
     delSet: () => { const s = E().sets.splice(j, 1)[0], ei = i; ui.sel = null; up(); toast('Seria usunięta', () => { W.ex[ei].sets.splice(j, 0, s); up(); }); },
     addSet: () => { const w = E().sets.filter(s => !s.warm), l = w[w.length - 1] || {}; E().sets.push({ kg: l.kg == null ? null : l.kg, reps: l.reps == null ? E().r1 : l.reps, st: 'plan' }); up(); },
@@ -437,12 +458,13 @@ app.addEventListener('click', async ev => {
     addExPick: () => { sheet = null; const s = S(); W.ex.push(newEx({ ex: d.v, sets: 3, r1: 8, r2: 12, rest: s.rest, warm: 0, kg: null }, W.gym)); ui.cur = W.ex.length - 1; ui.sel = null; up(); },
     hintOk: () => { const e = E(), h = hintOf(e); if (h) L.applyHint(e.sets, h, lastOf(e).sets); e.hintDone = true; up(); },
     hintNo: () => { E().hintDone = true; up(); },
-    start: () => { if (W.pausedAt || runSet()) return; const s = ST(); s.st = 'run'; s.t0 = now(); ui.cur = i; ui.sel = null; wake(); up(); },
-    end: () => {
+    end: () => {   // jedno dotknięcie po serii; „run” zostaje tylko dla treningów zaczętych w starej wersji
       const s = ST(), e = E();
-      if (s.kg == null || !s.reps) { ui.sel = { i, j }; render(); return toast('Wpisz ciężar i powtórzenia (dotknij liczby)'); }
+      if (W.pausedAt) return toast('Trening wstrzymany: najpierw Wznów');
+      if (s.kg == null || !s.reps) { ui.sel = { i, j }; render(); return toast('Wpisz ciężar i powtórzenia'); }
       const pr = L.best(done(), e.ex, W.gym, gymDep(e.ex)) ? L.prOf(s, L.best(done(), e.ex, W.gym, gymDep(e.ex), L.work(e.sets))) : [];   // pierwszy raz w historii: bez rekordów
-      s.st = 'done'; s.t1 = now(); ui.sel = null;
+      s.st = 'done'; s.t1 = now(); ui.cur = i; ui.sel = null; wake();
+      if (!s.t0) { s.t0 = s.t1 - s.reps * (EXO(e.ex).uni ? 8000 : 4000); s.est = 1; }   // start szacowany: 4 s na powtórzenie, „na stronę” × 2
       if (pr.length) { s.pr = pr; toast('🏆 Rekord: ' + pr.join(' + ')); }
       if (!e.sets.some(x => x.st === 'plan')) { const n = nextSet(); if (n) ui.cur = n.i; }
       up();

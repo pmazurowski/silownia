@@ -17,10 +17,11 @@ export function restInfo(w, e, j, now = Date.now()) {
   if (!p.t1 || !s.t0) return { ok: false, why: 'brak danych', warm };
   const sec = (s.t0 - p.t1) / 1000, pz = (w.pauses || []).concat(w.pausedAt ? [[w.pausedAt, now]] : []);
   if (s.manual || p.manual) return { ok: false, why: 'godziny poprawione ręcznie', sec, warm };
+  if (s.est && sec < 15) return { ok: false, why: 'kliknięte pod rząd', warm };   // start szacowany (koniec − powt. × 4 s): dwa „Zrobione” naraz to nie przerwa
   if (sec < 0) return { ok: false, why: 'zła kolejność godzin', sec, warm };
   if (pz.some(([a, b]) => a < s.t0 && b > p.t1)) return { ok: false, why: 'pauza w trakcie', sec, warm };
   if (sec > 900) return { ok: false, why: 'ponad 15 min', sec, warm };
-  return { ok: true, sec, warm };
+  return { ok: true, sec, warm, est: !!s.est };
 }
 // Przerwy robocze z treningów (opcjonalnie jednego ćwiczenia): sekundy z ciężarem następnej serii i jej numerem
 export function collectRests(workouts, exId) {
@@ -107,6 +108,12 @@ export function kcal(sec, bw, medRest) {
   if (sec < 600 || !bw) return null;
   const met = medRest != null && medRest < 90 ? 5 : 3.5, v = met * bw * sec / 3600, r = x => Math.round(x / 10) * 10;
   return { v: r(v), lo: r(v * 0.75), hi: r(v * 1.25), met };
+}
+// Bieżnia: równania ACSM (chód do 8 km/h, wyżej bieg), z tlenem spoczynkowym 3,5 ml, 5 kcal na litr O2
+export function kcalTread(c, bw) {
+  if (!c || !c.min || !c.kmh || !bw) return 0;
+  const s = c.kmh * 1000 / 60, g = (c.inc || 0) / 100, vo2 = c.kmh < 8 ? 0.1 * s + 1.8 * s * g + 3.5 : 0.2 * s + 0.9 * s * g + 3.5;
+  return Math.round(vo2 * bw / 1000 * 5 * c.min);
 }
 // Serie na partię: główna = 1, pomocnicza = 0,5
 export function groupSets(workouts, exOf) {

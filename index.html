@@ -2,7 +2,7 @@
 <html lang="pl" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E0F11">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,7 +17,7 @@
 [data-theme=light]{--bg:#F4F5F7;--card:#FFFFFF;--card2:#ECEEF1;--line:#DADDE2;--ink:#14161A;--mute:#5D636B;--acct:#4A6600;--warn:#B25E00;--glass:rgba(255,255,255,.94);--glass2:rgba(255,255,255,.97);--over:#EEF9CC;--bar0:#C9CDD3;--dot:#9AA0A8}
 [data-theme=light] html,html[data-theme=light]{background:#E6E8EB}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:#060607}
+html{background:#060607;touch-action:manipulation}
 body{margin:0;color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 #app{max-width:430px;min-height:100dvh;margin:0 auto;background:var(--bg);padding:max(12px,env(safe-area-inset-top)) 16px 130px}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -56,6 +56,9 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute
 .step button{height:60px;border:0;background:none;font-size:30px;color:var(--acct)}
 .step .val{text-align:center;font-size:30px;font-weight:750;line-height:1}
 .step .val small{font-size:14px;font-weight:500;color:var(--mute);margin-left:5px}
+.step .val input{font:inherit;color:inherit;background:none;border:0;padding:4px 0;text-align:center;min-width:1.6ch;border-bottom:2px dashed var(--line);outline:0}.step .val input:focus{border-bottom-color:var(--acc)}
+.cardio .ci{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px}.cardio small{font-size:12px;color:var(--mute)}
+.cardio input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-size:18px;font-weight:650;padding:9px 4px;text-align:center}
 .hint{border-left:3px solid var(--acc);padding:9px 11px;background:rgba(198,244,50,.07);border-radius:0 12px 12px 0;font-size:14px;margin:8px 0 10px}
 .bar{position:fixed;bottom:0;left:0;right:0;max-width:430px;margin:0 auto;background:var(--glass2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:10px 16px max(12px,env(safe-area-inset-bottom));z-index:5}
 .bar .t{font-size:42px;font-weight:800;line-height:1}
